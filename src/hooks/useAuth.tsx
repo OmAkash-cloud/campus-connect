@@ -58,18 +58,28 @@ export function useAuth() {
   }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        if (!isMounted) return;
+        
         if (session?.user) {
-          const { profile, roles } = await fetchUserData(session.user.id);
-          setAuthState({
-            user: session.user,
-            session,
-            profile,
-            roles,
-            loading: false,
-          });
+          // Use setTimeout to prevent blocking the auth state change
+          setTimeout(async () => {
+            if (!isMounted) return;
+            const { profile, roles } = await fetchUserData(session.user.id);
+            if (isMounted) {
+              setAuthState({
+                user: session.user,
+                session,
+                profile,
+                roles,
+                loading: false,
+              });
+            }
+          }, 0);
         } else {
           setAuthState({
             user: null,
@@ -84,21 +94,30 @@ export function useAuth() {
 
     // THEN check for existing session
     supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!isMounted) return;
+      
       if (session?.user) {
         const { profile, roles } = await fetchUserData(session.user.id);
-        setAuthState({
-          user: session.user,
-          session,
-          profile,
-          roles,
-          loading: false,
-        });
+        if (isMounted) {
+          setAuthState({
+            user: session.user,
+            session,
+            profile,
+            roles,
+            loading: false,
+          });
+        }
       } else {
-        setAuthState(prev => ({ ...prev, loading: false }));
+        if (isMounted) {
+          setAuthState(prev => ({ ...prev, loading: false }));
+        }
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
   }, [fetchUserData]);
 
   const signUp = async (email: string, password: string, fullName?: string) => {
